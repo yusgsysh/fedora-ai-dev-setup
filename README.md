@@ -15,7 +15,7 @@
 | Go 1.27 | 官方 `go.dev/dl` 压缩包 + 官方清单 SHA-256 校验 | 安装到 `/usr/local/go`；`GOPATH=$HOME/.go` |
 | Bun | 官方 `bun.sh/install`（固定稳定版 `bun-v1.5.0`） | 安装到 `$HOME/.bun/bin` |
 | Claude Code | Anthropic 官方 `claude.ai/install.sh` | 安装到 `$HOME/.local/bin/claude`，不自动登录 |
-| Magpie | 官方 `yetone/magpie` 安装脚本 `--tui` | 终端版（CLI/TUI/Web UI），不启动常驻服务、不消耗额度 |
+| Magpie | 官方 `yetone/magpie` 安装脚本 `--tui` | 终端版（CLI/TUI/Web UI）+ systemd 用户服务 `magpie.service`，以 `--no-web` 常驻本地网关 `127.0.0.1:3425`，`magpie tui` 退出后 Agent 仍可连接；不配置 provider、不消耗额度 |
 | T3 Code | 官方 `pingdotgg/t3code` CLI 安装脚本（固定 `0.1.17`） | 无头服务模式，systemd 用户服务 + lingering；默认纯 LAN 配对（关闭 T3 Connect），监听 `0.0.0.0:3773`，firewalld 启用时放行 `3773/tcp` |
 | 基础开发依赖 | Fedora 官方仓库 `dnf` | git、git-lfs、gcc/g++、make、cmake、pkg-config、openssl-devel、sqlite-devel、zlib-ng-compat-devel、7zip、压缩工具、bash-completion |
 | 偏好工具 | 官方 `cargo-binstall` 预编译安装 | `cargo-binstall`、`uv`/`uvx`、`rg`、`fd`、`sd` 安装到 `$HOME/.cargo/bin` |
@@ -56,13 +56,13 @@ T3_ENABLE_LAN=0 TARGET=user@example.com ./scripts/deploy-remote.sh
    ```
 2. **T3 Code 手机配对（纯 LAN，无需 T3 Connect）**：
    部署脚本已执行 `t3 up --lan --no-connect --yes`，并在 firewalld 启用时永久放行 `3773/tcp`（默认允许任意来源；如需限制来源网段，部署时设置 `T3_FIREWALL_SOURCE=10.0.0.0/24`）。在目标主机执行 `t3 pair`，用手机上的官方 T3 Code App 扫描二维码；或在 App 中手动添加环境，地址填 `http://<主机地址>:3773` 并输入配对码。`t3 status` 应显示 `Local network on`、`T3 Connect off`。配对码等同于密码，不要泄露；默认 5 分钟过期，30 天未使用的会话需要重新配对。托管页面 `https://app.t3.codes` 需要 HTTPS（T3 Connect 或 Tailscale HTTPS），不能直接连接纯 HTTP 的 LAN 地址。
-3. **Magpie**：按需执行 `magpie --help`、`magpie tui` 或 `magpie web --no-open` 并自行配置 provider。
+3. **Magpie**：网关已由 systemd 用户服务 `magpie.service` 常驻在本地回环 `127.0.0.1:3425`（仅网关、不启用 Web 页面，可用 `magpie daemon status` 查看状态、`journalctl --user -u magpie -f` 查看日志），退出 `magpie tui` 或 `magpie web` 后接入 Magpie 的 Agent 仍可连接；仅在需要界面时执行 `magpie tui` 或 `magpie web --no-open`。如果未运行常驻服务，TUI/Web 只在打开期间提供网关。按需执行 `magpie --help` 并自行配置 provider。
 
 ## 安全设计
 
 - 修改 Shell 配置前自动备份，原配置内容保留
 - 不自动执行任何账号登录，不索取或写入 API Key
-- 不自动消耗 Magpie 模型额度或发起不必要的 API 请求
+- 不自动消耗 Magpie 模型额度或发起不必要的 API 请求；Magpie 网关通过官方 `magpie daemon install --no-web` 注册为 `magpie.service` 用户服务，仅监听回环 `127.0.0.1:3425`，避免 `magpie tui` 退出后 Agent 断连
 - 不关闭 SELinux、不关闭 firewalld、不执行系统大版本升级；T3 LAN 模式仅在 firewalld 启用时幂等放行 `3773/tcp`（默认任意来源，可用 `T3_FIREWALL_SOURCE` 限制为指定 IPv4 网段；`T3_ENABLE_LAN=0` 可跳过 LAN 与防火墙配置）
 - 统一管理 `~/.bashrc` 受管块，PATH 去重，不重复追加
 - 已存在但版本不符的 Go / Bun 安装不会被静默覆盖，脚本会停止并提示
@@ -80,7 +80,7 @@ T3_ENABLE_LAN=0 TARGET=user@example.com ./scripts/deploy-remote.sh
     ├── 02-go.sh              # Go 1.27 官方安装与校验
     ├── 03-bun.sh             # Bun 稳定版安装与 TS/JS 冒烟测试
     ├── 04-claude-code.sh     # Claude Code 官方安装
-    ├── 05-magpie.sh          # Magpie CLI/TUI/Web 与 Bash 补全
+    ├── 05-magpie.sh          # Magpie CLI/TUI/Web、Bash 补全与常驻网关服务
     ├── 06-t3code.sh          # T3 Code 无头 CLI、systemd 用户服务、LAN 配对与 firewalld
     ├── 07-shell-env.sh       # Shell 环境、environment.d、systemd 用户环境
     └── 08-verify.sh          # 新登录 Shell 最终验收

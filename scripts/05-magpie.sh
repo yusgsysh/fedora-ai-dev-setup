@@ -1,10 +1,20 @@
 #!/usr/bin/env bash
-# Phase 5: install Magpie terminal/CLI build (--tui) via official installer and
-# configure bash completion. Existing config in ~/.config/magpie is preserved.
-# Verification only uses --version/--help; no daemon, model or API requests.
+# Phase 5: install Magpie terminal/CLI build (--tui) via official installer,
+# configure bash completion, and install the official background gateway
+# service (systemd user unit, gateway-only on loopback) so agents connected to
+# Magpie stay reachable after the TUI/web UI closes. Existing config in
+# ~/.config/magpie is preserved; deployment configures no providers and sends
+# no model requests.
 set -euo pipefail
 
-export PATH="$HOME/.local/bin:$PATH"
+for _d in "$HOME/.local/bin" "$HOME/.cargo/bin" "$HOME/.bun/bin" "/usr/local/go/bin" "$HOME/.go/bin"; do
+  case ":$PATH:" in
+    *":$_d:"*) ;;
+    *) PATH="$_d:$PATH" ;;
+  esac
+done
+export PATH
+unset _d
 MAGPIE="$HOME/.local/bin/magpie"
 
 log() { printf '\n[%s] %s\n' "$(date '+%H:%M:%S')" "$*"; }
@@ -70,6 +80,25 @@ COMPLETION
   rm -f "$TMP"
 else
   log "Bash completion already present: $COMP_DIR/magpie"
+fi
+
+# Keep Magpie's gateway available without an open TUI/web UI by using the
+# official background service. --no-web serves the gateway only on loopback;
+# the systemd user unit is enabled/started and restarted on failure.
+UID_NUM="$(id -u)"
+for _i in 1 2 3 4 5 6 7 8 9 10; do
+  [ -S "/run/user/$UID_NUM/bus" ] && break
+  sleep 1
+done
+if [ -S "/run/user/$UID_NUM/bus" ]; then
+  export XDG_RUNTIME_DIR="/run/user/$UID_NUM"
+  export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+  log "Installing/repairing Magpie background gateway service (gateway only, loopback)"
+  DO_NOT_TRACK=1 "$MAGPIE" daemon install --no-web
+  log "Magpie daemon status"
+  DO_NOT_TRACK=1 "$MAGPIE" daemon status || die "magpie daemon status failed"
+else
+  die "systemd user bus not found at /run/user/$UID_NUM/bus; cannot install Magpie gateway service"
 fi
 
 log "Phase 5 complete"

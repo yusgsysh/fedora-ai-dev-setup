@@ -37,7 +37,10 @@ claude --version
 echo "=== MAGPIE ==="
 DO_NOT_TRACK=1 magpie --version
 if DO_NOT_TRACK=1 magpie --help >/dev/null 2>&1; then echo "magpie --help: OK"; else echo "magpie --help: FAILED"; fi
-if pgrep -x magpie >/dev/null 2>&1; then echo "magpie daemon processes: RUNNING"; else echo "magpie daemon processes: none"; fi
+if pgrep -x magpie >/dev/null 2>&1; then echo "magpie processes: RUNNING"; else echo "magpie processes: none"; fi
+echo "systemd magpie.service active=$(systemctl --user is-active magpie.service 2>/dev/null || true) enabled=$(systemctl --user is-enabled magpie.service 2>/dev/null || true)"
+DO_NOT_TRACK=1 magpie daemon status || true
+if ss -ltn 2>/dev/null | rg -q ':3425'; then ss -ltn 2>/dev/null | rg ':3425'; else echo "port 3425: NOT LISTENING"; fi
 
 echo "=== GIT / DEV TOOLCHAIN ==="
 git --version
