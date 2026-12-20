@@ -16,7 +16,7 @@
 | Bun | 官方 `bun.sh/install`（固定稳定版 `bun-v1.5.0`） | 安装到 `$HOME/.bun/bin` |
 | Claude Code | Anthropic 官方 `claude.ai/install.sh` | 安装到 `$HOME/.local/bin/claude`，不自动登录 |
 | Magpie | 官方 `yetone/magpie` 安装脚本 `--tui` | 终端版（CLI/TUI/Web UI），不启动常驻服务、不消耗额度 |
-| T3 Code | 官方 `pingdotgg/t3code` CLI 安装脚本（固定 `0.1.17`） | 无头服务模式，systemd 用户服务 + lingering，手机/浏览器远程连接 |
+| T3 Code | 官方 `pingdotgg/t3code` CLI 安装脚本（固定 `0.1.17`） | 无头服务模式，systemd 用户服务 + lingering；默认纯 LAN 配对（关闭 T3 Connect），监听 `0.0.0.0:3773`，firewalld 启用时放行 `3773/tcp` |
 | 基础开发依赖 | Fedora 官方仓库 `dnf` | git、git-lfs、gcc/g++、make、cmake、pkg-config、openssl-devel、sqlite-devel、zlib-ng-compat-devel、7zip、压缩工具、bash-completion |
 | 偏好工具 | 官方 `cargo-binstall` 预编译安装 | `cargo-binstall`、`uv`/`uvx`、`rg`、`fd`、`sd` 安装到 `$HOME/.cargo/bin` |
 
@@ -36,9 +36,15 @@ TARGET=user@example.com ./scripts/deploy-remote.sh
 
 # 或直接在当前 Fedora 主机上执行
 ./scripts/deploy-remote.sh
+
+# 可选：仅允许指定 IPv4 来源网段访问 T3 的 3773 端口（默认允许任意来源）
+T3_FIREWALL_SOURCE=10.0.0.0/24 TARGET=user@example.com ./scripts/deploy-remote.sh
+
+# 可选：不启用 T3 LAN 模式、不改防火墙（仅保留本机回环访问）
+T3_ENABLE_LAN=0 TARGET=user@example.com ./scripts/deploy-remote.sh
 ```
 
-脚本按阶段执行并在首次失败时停止，最后会在新的登录 Shell 中验证所有命令、PATH、T3 服务状态等。重复执行是安全的：已安装且版本正确的软件会跳过，Shell 配置修改前会先备份到 `~/.config/fedora-ai-setup/backups/`。
+脚本按阶段执行并在首次失败时停止，最后会在新的登录 Shell 中验证所有命令、PATH、T3 服务状态等。重复执行是安全的：已安装且版本正确的软件会跳过，Shell 配置修改前会先备份到 `~/.config/fedora-ai-setup/backups/`；firewalld 规则使用 `--query-port` / `--query-rich-rule` 检查后再添加，不会重复写入。
 
 ## 部署后需要手动完成的步骤
 
@@ -47,8 +53,8 @@ TARGET=user@example.com ./scripts/deploy-remote.sh
    ssh user@example.com
    claude          # 或 claude auth login
    ```
-2. **T3 Code 手机 / 浏览器连接**：
-   在目标主机执行 `t3 up --connect --lan --yes`（或 `t3 up`），在手机或浏览器打开输出的设备登录链接完成 T3 Connect 绑定；之后在官方 T3 Code App 或 `https://app.t3.codes` 登录同一账号即可看到该主机。同一局域网也可使用 `t3 up --lan` + `t3 pair` 扫码配对。用 `t3 status` 查看状态。
+2. **T3 Code 手机配对（纯 LAN，无需 T3 Connect）**：
+   部署脚本已执行 `t3 up --lan --no-connect --yes`，并在 firewalld 启用时永久放行 `3773/tcp`（默认允许任意来源；如需限制来源网段，部署时设置 `T3_FIREWALL_SOURCE=10.0.0.0/24`）。在目标主机执行 `t3 pair`，用手机上的官方 T3 Code App 扫描二维码；或在 App 中手动添加环境，地址填 `http://<主机地址>:3773` 并输入配对码。`t3 status` 应显示 `Local network on`、`T3 Connect off`。配对码等同于密码，不要泄露；默认 5 分钟过期，30 天未使用的会话需要重新配对。托管页面 `https://app.t3.codes` 需要 HTTPS（T3 Connect 或 Tailscale HTTPS），不能直接连接纯 HTTP 的 LAN 地址。
 3. **Magpie**：按需执行 `magpie --help`、`magpie tui` 或 `magpie web --no-open` 并自行配置 provider。
 
 ## 安全设计
@@ -56,7 +62,7 @@ TARGET=user@example.com ./scripts/deploy-remote.sh
 - 修改 Shell 配置前自动备份，原配置内容保留
 - 不自动执行任何账号登录，不索取或写入 API Key
 - 不自动消耗 Magpie 模型额度或发起不必要的 API 请求
-- 不关闭 SELinux、不关闭 firewalld、不执行系统大版本升级
+- 不关闭 SELinux、不关闭 firewalld、不执行系统大版本升级；T3 LAN 模式仅在 firewalld 启用时幂等放行 `3773/tcp`（默认任意来源，可用 `T3_FIREWALL_SOURCE` 限制为指定 IPv4 网段；`T3_ENABLE_LAN=0` 可跳过 LAN 与防火墙配置）
 - 统一管理 `~/.bashrc` 受管块，PATH 去重，不重复追加
 - 已存在但版本不符的 Go / Bun 安装不会被静默覆盖，脚本会停止并提示
 
@@ -74,7 +80,7 @@ TARGET=user@example.com ./scripts/deploy-remote.sh
     ├── 03-bun.sh             # Bun 稳定版安装与 TS/JS 冒烟测试
     ├── 04-claude-code.sh     # Claude Code 官方安装
     ├── 05-magpie.sh          # Magpie CLI/TUI/Web 与 Bash 补全
-    ├── 06-t3code.sh          # T3 Code 无头 CLI 与 systemd 用户服务
+    ├── 06-t3code.sh          # T3 Code 无头 CLI、systemd 用户服务、LAN 配对与 firewalld
     ├── 07-shell-env.sh       # Shell 环境、environment.d、systemd 用户环境
     └── 08-verify.sh          # 新登录 Shell 最终验收
 ```

@@ -10,14 +10,23 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TARGET="${TARGET:-}"
 SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=10)
 
+# Forward optional T3 LAN/firewall overrides to the remote phase script.
+REMOTE_ENV_PREFIX=""
+for var in T3_ENABLE_LAN T3_FIREWALL_SOURCE; do
+  val="${!var:-}"
+  if [ -n "$val" ]; then
+    printf -v REMOTE_ENV_PREFIX '%s%s=%q ' "$REMOTE_ENV_PREFIX" "$var" "$val"
+  fi
+done
+
 run_phase() {
   local name="$1" login="${2:-no}"
   printf '\n================ %s ================\n' "$name"
   if [ -n "$TARGET" ]; then
     if [ "$login" = "yes" ]; then
-      ssh "${SSH_OPTS[@]}" "$TARGET" 'bash -l -s' < "$SCRIPT_DIR/$name"
+      ssh "${SSH_OPTS[@]}" "$TARGET" "${REMOTE_ENV_PREFIX}bash -l -s" < "$SCRIPT_DIR/$name"
     else
-      ssh "${SSH_OPTS[@]}" "$TARGET" 'bash -s' < "$SCRIPT_DIR/$name"
+      ssh "${SSH_OPTS[@]}" "$TARGET" "${REMOTE_ENV_PREFIX}bash -s" < "$SCRIPT_DIR/$name"
     fi
   else
     if [ "$login" = "yes" ]; then

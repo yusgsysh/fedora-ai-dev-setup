@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
-# Phase 6: install T3 Code headless CLI (official installer) and set it up as a
-# systemd user background service with lingering enabled.
+# Phase 6: install T3 Code headless CLI (official installer), set it up as a
+# systemd user background service with lingering enabled, enable LAN pairing
+# (T3 Connect disabled), and configure firewalld for port 3773 when active.
+#
+# Optional overrides:
+#   T3_ENABLE_LAN=0                 Keep the service loopback-only; skip LAN setup/firewall.
+#   T3_FIREWALL_SOURCE=10.0.0.0/24  Restrict 3773/tcp to this IPv4 source/CIDR via a rich rule
+#                                   instead of allowing the port from any source.
 set -euo pipefail
 
 T3_VERSION="0.1.17"
@@ -71,6 +77,45 @@ log "Installing/repairing T3 Code systemd user background service"
 "$T3" service install
 log "Restarting T3 Code service so it picks up the updated environment"
 "$T3" service restart
+
+ENABLE_LAN="${T3_ENABLE_LAN:-1}"
+FIREWALL_SOURCE="${T3_FIREWALL_SOURCE:-}"
+T3_PORT="3773"
+
+if [ "$ENABLE_LAN" = "1" ]; then
+  log "Enabling T3 Code LAN pairing (T3 Connect disabled)"
+  "$T3" up --lan --no-connect --yes
+
+  if command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet firewalld 2>/dev/null; then
+    if [ -n "$FIREWALL_SOURCE" ]; then
+      # Restrict T3 LAN access to a specific IPv4 source/CIDR instead of opening the port broadly.
+      if sudo -n firewall-cmd --permanent --query-port="$T3_PORT/tcp" >/dev/null 2>&1; then
+        log "Removing broad $T3_PORT/tcp port rule before applying source restriction"
+        sudo -n firewall-cmd --permanent --remove-port="$T3_PORT/tcp" >/dev/null
+      fi
+      RICH_RULE="rule family=\"ipv4\" source address=\"$FIREWALL_SOURCE\" port port=\"$T3_PORT\" protocol=\"tcp\" accept"
+      if sudo -n firewall-cmd --permanent --query-rich-rule="$RICH_RULE" >/dev/null 2>&1; then
+        log "firewalld rich rule already present: $RICH_RULE"
+      else
+        log "Adding firewalld rich rule: $RICH_RULE"
+        sudo -n firewall-cmd --permanent --add-rich-rule="$RICH_RULE" >/dev/null
+      fi
+    else
+      if sudo -n firewall-cmd --permanent --query-port="$T3_PORT/tcp" >/dev/null 2>&1; then
+        log "firewalld port $T3_PORT/tcp already allowed (any source)"
+      else
+        log "Allowing firewalld port $T3_PORT/tcp from any source"
+        sudo -n firewall-cmd --permanent --add-port="$T3_PORT/tcp" >/dev/null
+      fi
+    fi
+    sudo -n firewall-cmd --reload >/dev/null
+    log "firewalld configured for T3 LAN access on port $T3_PORT/tcp"
+  else
+    log "WARNING: firewalld is not active; skipping firewall rule for $T3_PORT/tcp"
+  fi
+else
+  log "T3 LAN mode disabled (T3_ENABLE_LAN=$ENABLE_LAN); existing firewall rules left unchanged"
+fi
 
 log "T3 service status"
 "$T3" service status || die "t3 service status failed"

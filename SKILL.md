@@ -22,7 +22,7 @@ Provision a complete, ready-to-use AI programming environment on a Fedora Linux 
 | Bun | `bun.sh/install` (pinned stable `bun-v1.5.0`) | `$HOME/.bun/bin/bun` |
 | Claude Code | `claude.ai/install.sh` (official native build) | `$HOME/.local/bin/claude` |
 | Magpie | official installer `usemagpie.ai/install.sh --tui` from `yetone/magpie` | `$HOME/.local/bin/magpie` (terminal build: CLI/TUI/Web UI) |
-| T3 Code | official CLI installer `t3.codes/install.sh` from `pingdotgg/t3code` (pinned `0.1.17`) | `$HOME/.local/bin/t3` + systemd user service `t3code.service` |
+| T3 Code | official CLI installer `t3.codes/install.sh` from `pingdotgg/t3code` (pinned `0.1.17`) | `$HOME/.local/bin/t3` + systemd user service `t3code.service`; LAN pairing on `0.0.0.0:3773` with firewalld `3773/tcp` opened when active |
 | Preferred tools | official `cargo-binstall` prebuilt installer + cargo-binstall prebuilt crates | `cargo-binstall`, `uv`/`uvx`, `rg` (ripgrep), `fd` (fd-find), `sd` in `$HOME/.cargo/bin` |
 
 Version pins live at the top of `scripts/02-go.sh`, `scripts/03-bun.sh`, and `scripts/06-t3code.sh`; update them there when a newer stable release is required and confirm the official release exists first.
@@ -59,17 +59,17 @@ The driver streams each phase script over SSH (or runs it locally), stops on the
 | `scripts/04-claude-code.sh` | Install Claude Code via Anthropic's official installer. Does not log in or touch API keys. |
 | `scripts/05-magpie.sh` | Install Magpie terminal/CLI build with `--tui`; install bash completion (built-in generator if present, otherwise a documented top-level fallback); verify with `--version`/`--help` only. |
 | `scripts/07-shell-env.sh` | Write idempotent managed block in `~/.bashrc` (PATH, `GOROOT`, `GOPATH=$HOME/.go`, `BUN_INSTALL`, `GOPROXY`, interactive completions) and `~/.config/environment.d/90-fedora-ai-dev.conf`; update systemd user manager environment. |
-| `scripts/06-t3code.sh` | Install T3 Code CLI, generate bash completion, enable lingering, install/repair and restart the systemd user background service. Runs after shell env so the service inherits the final PATH. |
+| `scripts/06-t3code.sh` | Install T3 Code CLI, generate bash completion, enable lingering, install/repair and restart the systemd user background service, enable LAN pairing (`t3 up --lan --no-connect --yes`), and configure firewalld for `3773/tcp` idempotently (any source by default; `T3_FIREWALL_SOURCE=10.0.0.0/24` restricts to a CIDR; `T3_ENABLE_LAN=0` skips LAN/firewall). Runs after shell env so the service inherits the final PATH. |
 | `scripts/08-verify.sh` | Fresh login-shell verification of versions, `go env`, command resolution, PATH duplicates, T3 service listening/status, completions, and SELinux/firewalld state. |
 
 ## Safety and configuration rules
 
 - Backs up existing `~/.bashrc`, `~/.bash_profile`, etc. to `~/.config/fedora-ai-setup/backups/pre-install-<timestamp>/` before any installer runs.
 - Preserves existing user configuration and authentication. Never auto-logs in, never asks for or writes API keys, and never triggers Magpie model/quota/API requests.
-- Keeps SELinux enforcing and firewalld active; does not disable security controls or perform a full system upgrade.
+- Keeps SELinux enforcing and firewalld active; does not disable security controls or perform a full system upgrade. The T3 phase only adds a firewalld rule for `3773/tcp` when firewalld is active: any source by default (matching LAN pairing), or a source-restricted IPv4 rich rule when `T3_FIREWALL_SOURCE=10.0.0.0/24` is set. Set `T3_ENABLE_LAN=0` to skip LAN mode and leave firewall rules untouched.
 - Refuses to overwrite an existing `/usr/local/go` or existing Bun binary that has an unexpected version instead of silently replacing it.
 - Uses a single managed block in `~/.bashrc` with deduplicated PATH entries; `~/.bash_profile` is left untouched.
-- Works on headless Fedora Server: T3 Code runs as a background systemd user service (`127.0.0.1:3773`) with lingering enabled, ready for remote access from the official T3 Code mobile app or `https://app.t3.codes`.
+- Works on headless Fedora Server: T3 Code runs as a background systemd user service listening on `0.0.0.0:3773` in LAN mode (`Local network on`, `T3 Connect off`) with lingering enabled, ready for pairing from the official T3 Code mobile app over the same LAN.
 
 ## Manual steps after deployment
 
@@ -80,8 +80,8 @@ These require a human account login and are intentionally not automated:
    ssh user@example.com
    claude    # or: claude auth login
    ```
-2. **T3 Code remote access / phone**:
-   On the host, run `t3 up --connect --lan --yes` (or `t3 up`) and complete the printed device sign-in link on a phone/browser. Alternatively, on the same LAN, configure `t3 up --lan` and run `t3 pair` to show a QR code. Check state with `t3 status`.
+2. **T3 Code phone pairing over LAN** (no T3 Connect account required):
+   The deploy script already ran `t3 up --lan --no-connect --yes` and, when firewalld is active, opened `3773/tcp` (any source by default; restrict with `T3_FIREWALL_SOURCE` when deploying). On the host, run `t3 pair` in an SSH session and scan the QR code with the official T3 Code mobile app, or add the environment manually in the app using address `http://<host>:3773` and the pairing code. Check state with `t3 status` (expect `Local network on` and `T3 Connect off`). Pairing codes are equivalent to passwords: do not share them; they expire (default 5 minutes), and sessions unused for 30 days require re-pairing. The hosted `https://app.t3.codes` page requires HTTPS (T3 Connect or a Tailscale HTTPS front) and cannot connect to a plain HTTP LAN address.
 3. **Magpie**: review `magpie --help`, then start `magpie tui` or `magpie web --no-open` when desired. No provider is configured and no quota is consumed by deployment.
 
 ## Verification commands
@@ -102,12 +102,16 @@ DO_NOT_TRACK=1 magpie --version
 git --version && git lfs version
 t3 --version && t3 service status && t3 status
 systemctl --user is-active t3code.service
+ss -ltn | rg ':3773'
+sudo firewall-cmd --list-ports
+sudo firewall-cmd --list-rich-rules
 ```
 
 ## Troubleshooting
 
 - **`sudo -n true` fails**: configure passwordless sudo for the deployment user or run the phase commands interactively with `sudo`; the scripts intentionally fail rather than hanging on a password prompt.
 - **Existing `/usr/local/go` or `~/.bun/bin/bun` version mismatch**: scripts stop instead of overwriting. Remove/migrate the existing install manually or align the version pin in the phase script.
-- **T3 Connect link expires**: the device code is short-lived; rerun `t3 up --connect --lan --yes` on the host (use an interactive SSH session with `ssh -t user@host`).
+- **Phone pairing shows `Transport error`**: confirm the host is in LAN mode (`t3 up --lan --no-connect --yes`; `t3 status` shows `Local network on`), listening on `0.0.0.0:3773` (`ss -ltn | rg ':3773'`), and that firewalld allows `3773/tcp` (`sudo firewall-cmd --list-ports` / `--list-rich-rules`). If `T3_FIREWALL_SOURCE` was set, ensure the phone is inside that CIDR, or reopen for any source with `sudo firewall-cmd --permanent --add-port=3773/tcp && sudo firewall-cmd --reload`. The phone and host must be on the same LAN, and the app must use `http://<host>:3773` (the hosted `app.t3.codes` needs HTTPS/T3 Connect).
+- **Optional T3 Connect web access**: only if hosted browser access is wanted, run `t3 up --connect --lan --yes` on the host (interactive SSH via `ssh -t user@host`) and complete the printed device sign-in link; this is separate from plain LAN pairing. Device codes expire quickly; rerun to get a new one.
 - **T3 service does not see a CLI**: confirm the unit is running after `scripts/07-shell-env.sh` and `scripts/06-t3code.sh`, then `t3 service restart`. The driver orders 07 before 06 for this reason.
 - **Magpie completion**: Magpie has no built-in completion generator; the script installs a minimal fallback at `~/.local/share/bash-completion/completions/magpie` covering documented top-level commands.
