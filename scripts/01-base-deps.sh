@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Phase 1: backup user shell config, install base dev dependencies, and install
-# uv / ripgrep / fd / sd from prebuilt binaries via cargo-binstall.
+# Phase 1: backup user shell config, install base dev dependencies, install
+# uv / ripgrep / fd / sd from prebuilt binaries via cargo-binstall, and install
+# RTK from its official installer.
 set -euo pipefail
 
 log() { printf '\n[%s] %s\n' "$(date '+%H:%M:%S')" "$*"; }
@@ -73,6 +74,21 @@ install_via_binstall ripgrep rg
 install_via_binstall fd-find fd
 install_via_binstall sd sd
 [ -x "$CARGO_BIN/uvx" ] || die "uvx missing after cargo-binstall uv"
+
+# Install RTK from its official installer (checksum-verified GitHub release binary).
+# $HOME/.local/bin is added to PATH by phase 07's managed shell block.
+RTK_DIR="$HOME/.local/bin"
+RTK_BIN="$RTK_DIR/rtk"
+if [ -x "$RTK_BIN" ]; then
+  log "rtk already installed: $RTK_BIN"
+else
+  log "Installing rtk via official installer"
+  mkdir -p "$RTK_DIR"
+  curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | RTK_INSTALL_DIR="$RTK_DIR" sh
+fi
+[ -x "$RTK_BIN" ] || die "rtk binary missing after install: $RTK_BIN"
+"$RTK_BIN" --version
+"$RTK_BIN" --help >/dev/null
 
 export PATH="$CARGO_BIN:$PATH"
 log "Installed preferred tools"

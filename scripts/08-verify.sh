@@ -17,7 +17,7 @@ dups="$(printf '%s\n' "$PATH" | tr ':' '\n' | sort | uniq -d)"
 if [ -z "$dups" ]; then echo "PATH duplicates: none"; else echo "PATH duplicates: $dups"; fi
 
 echo "=== COMMAND RESOLUTION (fresh login shell) ==="
-for c in go bun claude magpie t3 git git-lfs gcc g++ make cmake pkg-config uv uvx rg fd sd; do
+for c in go bun claude magpie t3 git git-lfs gcc g++ make cmake pkg-config uv uvx rg fd sd rtk; do
   p=$(command -v "$c" 2>/dev/null || true)
   if [ -n "$p" ]; then echo "$c -> $p"; else echo "$c -> MISSING"; fi
 done
@@ -51,6 +51,8 @@ uv --version
 rg --version | head -2
 fd --version
 sd --version
+rtk --version
+if rtk --help >/dev/null 2>&1; then echo "rtk --help: OK"; else echo "rtk --help: FAILED"; fi
 rpm -q openssl-devel sqlite-devel zlib-ng-compat-devel 7zip git-lfs
 for f in /usr/include/openssl/ssl.h /usr/include/sqlite3.h /usr/include/zlib.h; do
   [ -f "$f" ] && echo "header OK: $f" || echo "header MISSING: $f"

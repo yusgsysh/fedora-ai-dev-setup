@@ -19,6 +19,7 @@
 | T3 Code | 官方 `pingdotgg/t3code` CLI 安装脚本（固定 `0.1.17`） | 无头服务模式，systemd 用户服务 + lingering；默认纯 LAN 配对（关闭 T3 Connect），监听 `0.0.0.0:3773`，firewalld 启用时放行 `3773/tcp` |
 | 基础开发依赖 | Fedora 官方仓库 `dnf` | git、git-lfs、gcc/g++、make、cmake、pkg-config、openssl-devel、sqlite-devel、zlib-ng-compat-devel、7zip、压缩工具、bash-completion |
 | 偏好工具 | 官方 `cargo-binstall` 预编译安装 | `cargo-binstall`、`uv`/`uvx`、`rg`、`fd`、`sd` 安装到 `$HOME/.cargo/bin` |
+| RTK | 官方 `rtk-ai/rtk` 安装脚本（下载 GitHub Release 并校验 SHA-256） | 安装到 `$HOME/.local/bin/rtk`，用于压缩命令输出 |
 
 ## 环境要求
 
@@ -75,7 +76,7 @@ T3_ENABLE_LAN=0 TARGET=user@example.com ./scripts/deploy-remote.sh
 └── scripts
     ├── deploy-remote.sh      # 部署驱动脚本（远程 SSH / 本地）
     ├── 00-detect.sh          # 系统环境检测（只读）
-    ├── 01-base-deps.sh       # 备份配置、基础依赖、cargo-binstall 偏好工具
+    ├── 01-base-deps.sh       # 备份配置、基础依赖、cargo-binstall 偏好工具、RTK
     ├── 02-go.sh              # Go 1.27 官方安装与校验
     ├── 03-bun.sh             # Bun 稳定版安装与 TS/JS 冒烟测试
     ├── 04-claude-code.sh     # Claude Code 官方安装

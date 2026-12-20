@@ -1,6 +1,6 @@
 ---
 name: fedora-ai-dev-setup
-description: Deploy and verify a complete AI programming environment on Fedora Linux — Go 1.27, Bun, Claude Code, Magpie, T3 Code headless service, base development toolchain, preferred CLI tools, and idempotent shell/systemd configuration. Use when provisioning, repairing, or auditing a Fedora host for AI coding agents, or when asked to install or configure these tools on Fedora.
+description: Deploy and verify a complete AI programming environment on Fedora Linux — Go 1.27, Bun, Claude Code, Magpie, T3 Code headless service, base development toolchain, preferred CLI tools (RTK, uv, rg, fd, sd), and idempotent shell/systemd configuration. Use when provisioning, repairing, or auditing a Fedora host for AI coding agents, or when asked to install or configure these tools on Fedora.
 ---
 
 # Fedora AI Dev Environment Setup
@@ -11,7 +11,7 @@ Provision a complete, ready-to-use AI programming environment on a Fedora Linux 
 
 - Setting up a new Fedora machine (including Fedora Server without a desktop) for AI coding agents.
 - Repairing or re-verifying an existing Fedora AI dev environment.
-- Asked to install Go 1.27, Bun, Claude Code, Magpie, T3 Code headless (phone/browser access), or the preferred CLI tooling (`uv`, `rg`, `fd`, `sd`) on Fedora.
+- Asked to install Go 1.27, Bun, Claude Code, Magpie, T3 Code headless (phone/browser access), or the preferred CLI tooling (`rtk`, `uv`, `rg`, `fd`, `sd`) on Fedora.
 
 ## What it installs
 
@@ -24,6 +24,7 @@ Provision a complete, ready-to-use AI programming environment on a Fedora Linux 
 | Magpie | official installer `usemagpie.ai/install.sh --tui` from `yetone/magpie` | `$HOME/.local/bin/magpie` (terminal build: CLI/TUI/Web UI) |
 | T3 Code | official CLI installer `t3.codes/install.sh` from `pingdotgg/t3code` (pinned `0.1.17`) | `$HOME/.local/bin/t3` + systemd user service `t3code.service`; LAN pairing on `0.0.0.0:3773` with firewalld `3773/tcp` opened when active |
 | Preferred tools | official `cargo-binstall` prebuilt installer + cargo-binstall prebuilt crates | `cargo-binstall`, `uv`/`uvx`, `rg` (ripgrep), `fd` (fd-find), `sd` in `$HOME/.cargo/bin` |
+| RTK | official installer `raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh` (checksum-verified GitHub release binary) | `$HOME/.local/bin/rtk` |
 
 Version pins live at the top of `scripts/02-go.sh`, `scripts/03-bun.sh`, and `scripts/06-t3code.sh`; update them there when a newer stable release is required and confirm the official release exists first.
 
@@ -53,7 +54,7 @@ The driver streams each phase script over SSH (or runs it locally), stops on the
 | Script | Purpose |
 |---|---|
 | `scripts/00-detect.sh` | Read-only system detection: OS/arch, user/sudo, SELinux/firewalld, tools, desktop session, PATH, existing config, resources. |
-| `scripts/01-base-deps.sh` | Back up shell configs; install base dnf packages; install `cargo-binstall` and then `uv`, `ripgrep`, `fd-find`, `sd` as prebuilt binaries. |
+| `scripts/01-base-deps.sh` | Back up shell configs; install base dnf packages; install `cargo-binstall` and then `uv`, `ripgrep`, `fd-find`, `sd` as prebuilt binaries; install RTK from its official installer to `$HOME/.local/bin/rtk` (skips if already present). |
 | `scripts/02-go.sh` | Download official Go tarball, verify SHA-256 against `go.dev/dl/?mode=json`, extract to `/usr/local/go`. |
 | `scripts/03-bun.sh` | Install pinned stable Bun via official installer; verify version/revision/`bun pm --help`; smoke-test TS, JS, and `bun test`. |
 | `scripts/04-claude-code.sh` | Install Claude Code via Anthropic's official installer. Does not log in or touch API keys. |
@@ -100,6 +101,7 @@ bun --version && bun --revision && bun pm --help
 claude --version
 DO_NOT_TRACK=1 magpie --version
 git --version && git lfs version
+rtk --version && rtk --help >/dev/null
 t3 --version && t3 service status && t3 status
 systemctl --user is-active t3code.service
 ss -ltn | rg ':3773'
