@@ -1,0 +1,6 @@
+# Local deployment artifacts that may contain host-specific details
+FEDORA_AI_DEV_SETUP.md
+verification-output.txt
+*.log
+.env
+.DS_Store

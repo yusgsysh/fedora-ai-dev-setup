@@ -1,0 +1,90 @@
+# fedora-ai-dev-setup
+
+一个用于 **Fedora Linux** 的 Claude Code Skill：通过分阶段、幂等、可重复执行的 Shell 脚本，一键部署完整的 AI 编程开发环境（支持 Workstation 与无桌面 Server Edition）。
+
+## 包含内容
+
+- **`SKILL.md`**：Claude Code Skill 定义（触发条件、流程、安全约束、手动后续步骤）
+- **`scripts/deploy-remote.sh`**：部署驱动脚本，支持通过 SSH 远程执行或在本机直接执行
+- **`scripts/00-detect.sh` … `scripts/08-verify.sh`**：分阶段安装与验收脚本
+
+## 安装的软件
+
+| 软件 | 来源 | 说明 |
+|---|---|---|
+| Go 1.27 | 官方 `go.dev/dl` 压缩包 + 官方清单 SHA-256 校验 | 安装到 `/usr/local/go`；`GOPATH=$HOME/.go` |
+| Bun | 官方 `bun.sh/install`（固定稳定版 `bun-v1.5.0`） | 安装到 `$HOME/.bun/bin` |
+| Claude Code | Anthropic 官方 `claude.ai/install.sh` | 安装到 `$HOME/.local/bin/claude`，不自动登录 |
+| Magpie | 官方 `yetone/magpie` 安装脚本 `--tui` | 终端版（CLI/TUI/Web UI），不启动常驻服务、不消耗额度 |
+| T3 Code | 官方 `pingdotgg/t3code` CLI 安装脚本（固定 `0.1.17`） | 无头服务模式，systemd 用户服务 + lingering，手机/浏览器远程连接 |
+| 基础开发依赖 | Fedora 官方仓库 `dnf` | git、git-lfs、gcc/g++、make、cmake、pkg-config、openssl-devel、sqlite-devel、zlib-ng-compat-devel、7zip、压缩工具、bash-completion |
+| 偏好工具 | 官方 `cargo-binstall` 预编译安装 | `cargo-binstall`、`uv`/`uvx`、`rg`、`fd`、`sd` 安装到 `$HOME/.cargo/bin` |
+
+## 环境要求
+
+- Fedora Linux（x86_64 或 aarch64；已在 Fedora 45 Server / Workstation 验证）
+- 目标用户可免密执行 `sudo -n true`（用于 `dnf`、`/usr/local/go` 和 `loginctl enable-linger`）
+- 可访问 `go.dev`、`bun.sh`、`claude.ai`、`github.com`、`usemagpie.ai`、`t3.codes` 和 Fedora 仓库
+- 远程部署需要 SSH 密钥免密登录（`ssh -o BatchMode=yes user@host true`）
+- 目标主机上的 Shell 为 Bash（脚本会写入 `~/.bashrc` 受管块并创建 `environment.d` 配置）
+
+## 使用方式
+
+```bash
+# 通过 SSH 部署到远程 Fedora 主机（使用密钥认证）
+TARGET=user@example.com ./scripts/deploy-remote.sh
+
+# 或直接在当前 Fedora 主机上执行
+./scripts/deploy-remote.sh
+```
+
+脚本按阶段执行并在首次失败时停止，最后会在新的登录 Shell 中验证所有命令、PATH、T3 服务状态等。重复执行是安全的：已安装且版本正确的软件会跳过，Shell 配置修改前会先备份到 `~/.config/fedora-ai-setup/backups/`。
+
+## 部署后需要手动完成的步骤
+
+1. **登录 Claude Code**（T3 Code 创建线程前需要已登录的 Agent）：
+   ```bash
+   ssh user@example.com
+   claude          # 或 claude auth login
+   ```
+2. **T3 Code 手机 / 浏览器连接**：
+   在目标主机执行 `t3 up --connect --lan --yes`（或 `t3 up`），在手机或浏览器打开输出的设备登录链接完成 T3 Connect 绑定；之后在官方 T3 Code App 或 `https://app.t3.codes` 登录同一账号即可看到该主机。同一局域网也可使用 `t3 up --lan` + `t3 pair` 扫码配对。用 `t3 status` 查看状态。
+3. **Magpie**：按需执行 `magpie --help`、`magpie tui` 或 `magpie web --no-open` 并自行配置 provider。
+
+## 安全设计
+
+- 修改 Shell 配置前自动备份，原配置内容保留
+- 不自动执行任何账号登录，不索取或写入 API Key
+- 不自动消耗 Magpie 模型额度或发起不必要的 API 请求
+- 不关闭 SELinux、不关闭 firewalld、不执行系统大版本升级
+- 统一管理 `~/.bashrc` 受管块，PATH 去重，不重复追加
+- 已存在但版本不符的 Go / Bun 安装不会被静默覆盖，脚本会停止并提示
+
+## 目录结构
+
+```text
+.
+├── SKILL.md                  # Claude Code Skill 定义
+├── README.md                 # 项目说明
+└── scripts
+    ├── deploy-remote.sh      # 部署驱动脚本（远程 SSH / 本地）
+    ├── 00-detect.sh          # 系统环境检测（只读）
+    ├── 01-base-deps.sh       # 备份配置、基础依赖、cargo-binstall 偏好工具
+    ├── 02-go.sh              # Go 1.27 官方安装与校验
+    ├── 03-bun.sh             # Bun 稳定版安装与 TS/JS 冒烟测试
+    ├── 04-claude-code.sh     # Claude Code 官方安装
+    ├── 05-magpie.sh          # Magpie CLI/TUI/Web 与 Bash 补全
+    ├── 06-t3code.sh          # T3 Code 无头 CLI 与 systemd 用户服务
+    ├── 07-shell-env.sh       # Shell 环境、environment.d、systemd 用户环境
+    └── 08-verify.sh          # 新登录 Shell 最终验收
+```
+
+## 作为 Claude Code Skill 使用
+
+将本仓库克隆到 Claude Code 的 skills 目录：
+
+```bash
+git clone <repo-url> ~/.claude/skills/fedora-ai-dev-setup
+```
+
+之后在 Claude Code 中提到“在 Fedora 上部署 AI 开发环境 / 安装 Go 1.27、Bun、Claude Code、Magpie、T3 Code”等需求时，即可触发该 Skill。
