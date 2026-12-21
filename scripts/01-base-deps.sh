@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Phase 1: backup user shell config, install base dev dependencies, install
-# uv / ripgrep / fd / sd from prebuilt binaries via cargo-binstall, and install
-# RTK from its official installer.
+# Phase 1: backup user shell config, install base dev dependencies (including
+# GitHub CLI gh), install uv / ripgrep / fd / sd from prebuilt binaries via
+# cargo-binstall, and install RTK from its official installer.
 set -euo pipefail
 
 log() { printf '\n[%s] %s\n' "$(date '+%H:%M:%S')" "$*"; }
@@ -28,7 +28,7 @@ if ! sudo -n true 2>/dev/null; then
 fi
 
 PACKAGES=(
-  git git-lfs gcc gcc-c++ make cmake pkgconf-pkg-config
+  git git-lfs gh gcc gcc-c++ make cmake pkgconf-pkg-config
   openssl-devel sqlite-devel zlib-ng-compat-devel
   unzip zip xz tar 7zip bzip2 gzip bash-completion
 )
@@ -45,8 +45,10 @@ for f in /usr/include/openssl/ssl.h /usr/include/sqlite3.h /usr/include/zlib.h; 
 done
 [ -x /usr/bin/7z ] || die "7z binary missing"
 command -v git >/dev/null || die "git missing"
+command -v gh >/dev/null || die "gh missing"
 command -v cmake >/dev/null || die "cmake missing"
 command -v pkg-config >/dev/null || die "pkg-config missing"
+log "gh --version: $(gh --version | head -1)"
 log "Base packages OK"
 
 # Install cargo-binstall from its official prebuilt release (no Rust toolchain needed).

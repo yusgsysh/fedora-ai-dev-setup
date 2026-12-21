@@ -17,7 +17,7 @@
 | Claude Code | Anthropic 官方 `claude.ai/install.sh` | 安装到 `$HOME/.local/bin/claude`，不自动登录 |
 | Magpie | 官方 `yetone/magpie` 安装脚本 `--tui` | 终端版（CLI/TUI/Web UI）+ systemd 用户服务 `magpie.service`，以 `--no-web` 常驻本地网关 `127.0.0.1:3425`，`magpie tui` 退出后 Agent 仍可连接；不配置 provider、不消耗额度 |
 | T3 Code | 官方 `pingdotgg/t3code` CLI 安装脚本（固定 `0.1.17`） | 无头服务模式，systemd 用户服务 + lingering；默认纯 LAN 配对（关闭 T3 Connect），监听 `0.0.0.0:3773`，firewalld 启用时放行 `3773/tcp` |
-| 基础开发依赖 | Fedora 官方仓库 `dnf` | git、git-lfs、gcc/g++、make、cmake、pkg-config、openssl-devel、sqlite-devel、zlib-ng-compat-devel、7zip、压缩工具、bash-completion |
+| 基础开发依赖 | Fedora 官方仓库 `dnf` | git、git-lfs、`gh`（GitHub CLI）、gcc/g++、make、cmake、pkg-config、openssl-devel、sqlite-devel、zlib-ng-compat-devel、7zip、压缩工具、bash-completion |
 | 偏好工具 | 官方 `cargo-binstall` 预编译安装 | `cargo-binstall`、`uv`/`uvx`、`rg`、`fd`、`sd` 安装到 `$HOME/.cargo/bin` |
 | RTK | 官方 `rtk-ai/rtk` 安装脚本（下载 GitHub Release 并校验 SHA-256） | 安装到 `$HOME/.local/bin/rtk`，用于压缩命令输出 |
 
@@ -57,6 +57,7 @@ T3_ENABLE_LAN=0 TARGET=user@example.com ./scripts/deploy-remote.sh
 2. **T3 Code 手机配对（纯 LAN，无需 T3 Connect）**：
    部署脚本已执行 `t3 up --lan --no-connect --yes`，并在 firewalld 启用时永久放行 `3773/tcp`（默认允许任意来源；如需限制来源网段，部署时设置 `T3_FIREWALL_SOURCE=10.0.0.0/24`）。在目标主机执行 `t3 pair`，用手机上的官方 T3 Code App 扫描二维码；或在 App 中手动添加环境，地址填 `http://<主机地址>:3773` 并输入配对码。`t3 status` 应显示 `Local network on`、`T3 Connect off`。配对码等同于密码，不要泄露；默认 5 分钟过期，30 天未使用的会话需要重新配对。托管页面 `https://app.t3.codes` 需要 HTTPS（T3 Connect 或 Tailscale HTTPS），不能直接连接纯 HTTP 的 LAN 地址。
 3. **Magpie**：网关已由 systemd 用户服务 `magpie.service` 常驻在本地回环 `127.0.0.1:3425`（仅网关、不启用 Web 页面，可用 `magpie daemon status` 查看状态、`journalctl --user -u magpie -f` 查看日志），退出 `magpie tui` 或 `magpie web` 后接入 Magpie 的 Agent 仍可连接；仅在需要界面时执行 `magpie tui` 或 `magpie web --no-open`。如果未运行常驻服务，TUI/Web 只在打开期间提供网关。按需执行 `magpie --help` 并自行配置 provider。
+4. **GitHub CLI（可选）**：`gh` 已安装但未自动登录；如需在目标主机使用 GitHub，请手动执行 `gh auth login`，脚本不会写入或复制认证信息。
 
 ## 安全设计
 
@@ -76,7 +77,7 @@ T3_ENABLE_LAN=0 TARGET=user@example.com ./scripts/deploy-remote.sh
 └── scripts
     ├── deploy-remote.sh      # 部署驱动脚本（远程 SSH / 本地）
     ├── 00-detect.sh          # 系统环境检测（只读）
-    ├── 01-base-deps.sh       # 备份配置、基础依赖、cargo-binstall 偏好工具、RTK
+    ├── 01-base-deps.sh       # 备份配置、基础依赖（含 gh）、cargo-binstall 偏好工具、RTK
     ├── 02-go.sh              # Go 1.27 官方安装与校验
     ├── 03-bun.sh             # Bun 稳定版安装与 TS/JS 冒烟测试
     ├── 04-claude-code.sh     # Claude Code 官方安装

@@ -11,13 +11,13 @@ Provision a complete, ready-to-use AI programming environment on a Fedora Linux 
 
 - Setting up a new Fedora machine (including Fedora Server without a desktop) for AI coding agents.
 - Repairing or re-verifying an existing Fedora AI dev environment.
-- Asked to install Go 1.27, Bun, Claude Code, Magpie, T3 Code headless (phone/browser access), or the preferred CLI tooling (`rtk`, `uv`, `rg`, `fd`, `sd`) on Fedora.
+- Asked to install Go 1.27, Bun, Claude Code, Magpie, T3 Code headless (phone/browser access), GitHub CLI (`gh`), or the preferred CLI tooling (`rtk`, `uv`, `rg`, `fd`, `sd`) on Fedora.
 
 ## What it installs
 
 | Component | Official source | Target |
 |---|---|---|
-| Base toolchain | Fedora `dnf` packages | git, git-lfs, gcc/g++, make, cmake, pkg-config, openssl-devel, sqlite-devel, zlib-ng-compat-devel, 7zip, compression tools, bash-completion |
+| Base toolchain | Fedora `dnf` packages | git, git-lfs, `gh` (GitHub CLI), gcc/g++, make, cmake, pkg-config, openssl-devel, sqlite-devel, zlib-ng-compat-devel, 7zip, compression tools, bash-completion |
 | Go 1.27 | `go.dev/dl` tarball + manifest SHA-256 verification | `/usr/local/go`, `GOPATH=$HOME/.go`, official `GOPROXY` default |
 | Bun | `bun.sh/install` (pinned stable `bun-v1.5.0`) | `$HOME/.bun/bin/bun` |
 | Claude Code | `claude.ai/install.sh` (official native build) | `$HOME/.local/bin/claude` |
@@ -54,7 +54,7 @@ The driver streams each phase script over SSH (or runs it locally), stops on the
 | Script | Purpose |
 |---|---|
 | `scripts/00-detect.sh` | Read-only system detection: OS/arch, user/sudo, SELinux/firewalld, tools, desktop session, PATH, existing config, resources. |
-| `scripts/01-base-deps.sh` | Back up shell configs; install base dnf packages; install `cargo-binstall` and then `uv`, `ripgrep`, `fd-find`, `sd` as prebuilt binaries; install RTK from its official installer to `$HOME/.local/bin/rtk` (skips if already present). |
+| `scripts/01-base-deps.sh` | Back up shell configs; install base dnf packages (including GitHub CLI `gh`); install `cargo-binstall` and then `uv`, `ripgrep`, `fd-find`, `sd` as prebuilt binaries; install RTK from its official installer to `$HOME/.local/bin/rtk` (skips if already present). |
 | `scripts/02-go.sh` | Download official Go tarball, verify SHA-256 against `go.dev/dl/?mode=json`, extract to `/usr/local/go`. |
 | `scripts/03-bun.sh` | Install pinned stable Bun via official installer; verify version/revision/`bun pm --help`; smoke-test TS, JS, and `bun test`. |
 | `scripts/04-claude-code.sh` | Install Claude Code via Anthropic's official installer. Does not log in or touch API keys. |
@@ -84,6 +84,7 @@ These require a human account login and are intentionally not automated:
 2. **T3 Code phone pairing over LAN** (no T3 Connect account required):
    The deploy script already ran `t3 up --lan --no-connect --yes` and, when firewalld is active, opened `3773/tcp` (any source by default; restrict with `T3_FIREWALL_SOURCE` when deploying). On the host, run `t3 pair` in an SSH session and scan the QR code with the official T3 Code mobile app, or add the environment manually in the app using address `http://<host>:3773` and the pairing code. Check state with `t3 status` (expect `Local network on` and `T3 Connect off`). Pairing codes are equivalent to passwords: do not share them; they expire (default 5 minutes), and sessions unused for 30 days require re-pairing. The hosted `https://app.t3.codes` page requires HTTPS (T3 Connect or a Tailscale HTTPS front) and cannot connect to a plain HTTP LAN address.
 3. **Magpie**: the gateway already runs as the `magpie.service` systemd user service on loopback `127.0.0.1:3425` (`magpie daemon status` to check; `journalctl --user -u magpie -f` for logs), so agents wired to Magpie stay connected even when no `magpie tui`/`magpie web` window is open. Review `magpie --help`, then start `magpie tui` or `magpie web --no-open` when you want the UI; TUI/web only serve the gateway while open if no background service is running. No provider is configured and no quota is consumed by deployment.
+4. **GitHub CLI (optional)**: `gh` is installed but not authenticated. Run `gh auth login` yourself if you want to use GitHub from the host; the scripts never write or copy credentials.
 
 ## Verification commands
 
@@ -104,6 +105,7 @@ DO_NOT_TRACK=1 magpie daemon status
 systemctl --user is-active magpie.service
 ss -ltn | rg ':3425'
 git --version && git lfs version
+gh --version
 rtk --version && rtk --help >/dev/null
 t3 --version && t3 service status && t3 status
 systemctl --user is-active t3code.service

@@ -17,7 +17,7 @@ dups="$(printf '%s\n' "$PATH" | tr ':' '\n' | sort | uniq -d)"
 if [ -z "$dups" ]; then echo "PATH duplicates: none"; else echo "PATH duplicates: $dups"; fi
 
 echo "=== COMMAND RESOLUTION (fresh login shell) ==="
-for c in go bun claude magpie t3 git git-lfs gcc g++ make cmake pkg-config uv uvx rg fd sd rtk; do
+for c in go bun claude magpie t3 git git-lfs gh gcc g++ make cmake pkg-config uv uvx rg fd sd rtk; do
   p=$(command -v "$c" 2>/dev/null || true)
   if [ -n "$p" ]; then echo "$c -> $p"; else echo "$c -> MISSING"; fi
 done
@@ -45,6 +45,7 @@ if ss -ltn 2>/dev/null | rg -q ':3425'; then ss -ltn 2>/dev/null | rg ':3425'; e
 echo "=== GIT / DEV TOOLCHAIN ==="
 git --version
 git lfs version
+gh --version | head -1
 gcc --version | head -1
 g++ --version | head -1
 make --version | head -1

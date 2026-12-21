@@ -32,7 +32,7 @@ command -v dnf rpm || true
 dnf --version 2>/dev/null | head -2 || true
 
 echo "=== TOOLS ==="
-for t in git git-lfs gcc g++ make cmake pkg-config go bun node npm claude magpie t3 t3code code zsh bash uv cargo cargo-binstall rg fd sd curl wget jq python3; do
+for t in git git-lfs gh gcc g++ make cmake pkg-config go bun node npm claude magpie t3 t3code code zsh bash uv cargo cargo-binstall rg fd sd rtk curl wget jq python3; do
   p=$(command -v "$t" 2>/dev/null || true)
   if [ -n "$p" ]; then echo "$t: $p"; else echo "$t: MISSING"; fi
 done
